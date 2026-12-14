@@ -9,10 +9,7 @@ readonly prefix=/usr/local
 TARGET="$(cat /etc/version)"
 export TARGET
 
-case "$TARGET" in
-  ubuntu:20.04|el:8) ruby_version=2.7.7 ;;
-  *) ruby_version=3.4.9 ;;
-esac
+readonly ruby_version=3.4.13
 
 if [[ -f /etc/profile.local ]]; then
   # shellcheck source=/dev/null

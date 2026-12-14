@@ -7,6 +7,7 @@
 - Compile Ruby, Node and Python runtimes inside the packaging container itself. The images work with a plain `docker run`; mount `/pkgr/toolchains` to reuse compiled runtimes between runs.
 - Bundle SQLite 3.55.0 with compiled Pythons instead of 3.7.9, which restores Python's `sqlite3` module.
 - Remove the `sles:12` image: its installation media is no longer available.
+- Remove the `ubuntu:20.04` and `el:8` images. They were the last ones running pkgr on Ruby 2.7; every image now runs it on Ruby 3.4.13.
 
 ## 1.9.1
 
