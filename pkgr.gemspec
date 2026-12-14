@@ -8,7 +8,7 @@ Gem::Specification.new do |s|
   s.name                      = "pkgr"
   s.version                   = Pkgr::VERSION
   s.platform                  = Gem::Platform::RUBY
-  s.required_ruby_version     = '>= 1.9.3'
+  s.required_ruby_version     = '>= 3.1'
   s.required_rubygems_version = ">= 1.3"
   s.authors                   = ["Cyril Rohr"]
   s.email                     = ["cyril.rohr@gmail.com"]
@@ -19,20 +19,19 @@ Gem::Specification.new do |s|
 
   s.license = 'MIT'
 
-  s.add_dependency('rake', '~> 12.2.1') # rake 12.3 requires ruby 2.x
-  s.add_dependency('thor', '~> 1')
-  s.add_dependency('fpm', '~> 1.1')
-  s.add_dependency('facter', '~> 4')
-  s.add_dependency('mixlib-log', '~> 1.6')
-  s.add_dependency('mixlib-shellout', '~> 1.4')
-  # 5+ requires ruby 2.6+
-  s.add_dependency('public_suffix', '~> 4')
-  # Fer el/8, old Ubuntus, SLES, etc.
-  # The last version of dotenv (>= 0) to support your Ruby & RubyGems was 2.8.1. Try installing it with `gem install dotenv -v 2.8.1` and then running the current command again
-  # dotenv requires Ruby version >= 3.0. The current ruby version is 2.7.7.221.
-  s.add_dependency('dotenv', '~> 2.8')
+  s.add_dependency('thor', '~> 1.2')
+  s.add_dependency('fpm', '~> 1.18')
+  # facter 4 holds thor below 1.3.
+  s.add_dependency('facter', '~> 4.10')
+  s.add_dependency('mixlib-log', '~> 3.2')
+  s.add_dependency('mixlib-shellout', '~> 3.4')
+  # No longer default gems from Ruby 3.4 and 4.0 on.
+  s.add_dependency('base64', '~> 0.2')
+  s.add_dependency('logger', '~> 1.6')
+  s.add_dependency('ostruct', '~> 0.6')
 
-  s.add_development_dependency('rspec', '~> 3')
+  s.add_development_dependency('rake', '~> 13')
+  s.add_development_dependency('rspec', '~> 3.13')
 
   s.files = Dir.glob("{lib,data}/**/*") + %w(LICENSE README.md)
 
