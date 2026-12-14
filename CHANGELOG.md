@@ -1,3 +1,13 @@
+## Unreleased
+
+- Build the `sles:15` image on SLES 15 SP7 (glibc 2.38, OpenSSL 3.5) instead of SP4. Packages built for `sles:15` now need SLES 15 SP6 or later.
+- Define every packaging image in this repository under `images/<dist>/<version>` and stop depending on the `barebuild/*` base images.
+- Compile the pkgr toolchain while the image is built, so image builds no longer call the hosted `buildcurl.com` compiler.
+- Make toolchain recipes self-contained and remove the `pkgr` and `rubygem-pkgr` recipes and the `buildcurl` wrapper.
+- Compile Ruby, Node and Python runtimes inside the packaging container itself. The images work with a plain `docker run`; mount `/pkgr/toolchains` to reuse compiled runtimes between runs.
+- Bundle SQLite 3.55.0 with compiled Pythons instead of 3.7.9, which restores Python's `sqlite3` module.
+- Remove the `sles:12` image: its installation media is no longer available.
+
 ## 1.9.1
 
 - Security: fix local privilege escalation from the app user to root (GHSA-8m69-qg4h-7438). The CLI no longer sources `.profile.d/*.sh` or `/etc/APP_NAME/conf.d/*` as root; it drops to the app user first. Systemd units now set `User=`/`Group=`, init templates and cron files are installed from root-owned copies in `/usr/share/APP_NAME/` instead of the app directory, and sysv scripts open log files after dropping privileges.

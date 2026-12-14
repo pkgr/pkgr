@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Lists every packaging target, one per line. A target is defined by the
+# presence of images/<dist>/<version>/Dockerfile.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")"
+for dockerfile in */*/Dockerfile; do
+  version_dir="$(dirname "$dockerfile")"
+  echo "$(dirname "$version_dir"):$(basename "$version_dir")"
+done | sort -V

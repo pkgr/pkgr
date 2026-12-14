@@ -2,21 +2,23 @@
 set -euo pipefail
 
 out_prefix="$1"
-curl_flags=(--fail --silent --show-error --location --retry 3)
-[[ "$TARGET" != "sles:12" ]] || curl_flags+=(-k)
+recipes="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+staged="${DESTDIR:-}$out_prefix"
 
-PREFIX="$out_prefix" buildcurl sqlite 3.7.9 | tar xz -C "$out_prefix"
+VERSION=3.55.0 "$recipes/sqlite" "$out_prefix"
 
 dep_dirname="Python-${VERSION}"
 echo "-> Building ${dep_dirname}..."
-curl "${curl_flags[@]}" "https://python.org/ftp/python/${VERSION}/${dep_dirname}.tgz" \
+curl --fail --silent --show-error --location --retry 3 \
+  "https://python.org/ftp/python/${VERSION}/${dep_dirname}.tgz" \
   | tar xz --strip-components=1
 
-./configure --prefix="$out_prefix"
+CPPFLAGS="-I$staged/include ${CPPFLAGS:-}" LDFLAGS="-L$staged/lib ${LDFLAGS:-}" \
+  ./configure --prefix="$out_prefix"
 make -j "${JOBS:-1}"
-make install
+make install DESTDIR="${DESTDIR:-}"
 
-[[ ! -f "$out_prefix/bin/python3" || -e "$out_prefix/bin/python" ]] || ln -s "$out_prefix/bin/python3" "$out_prefix/bin/python"
-[[ ! -f "$out_prefix/bin/pip3" || -e "$out_prefix/bin/pip" ]] || ln -s "$out_prefix/bin/pip3" "$out_prefix/bin/pip"
-rm -rf "$out_prefix"/lib/python*/__pycache__ "$out_prefix"/lib/python*/test
+[[ ! -f "$staged/bin/python3" || -e "$staged/bin/python" ]] || ln -s python3 "$staged/bin/python"
+[[ ! -f "$staged/bin/pip3" || -e "$staged/bin/pip" ]] || ln -s pip3 "$staged/bin/pip"
+rm -rf "$staged"/lib/python*/__pycache__ "$staged"/lib/python*/test
 echo "-----> Done."

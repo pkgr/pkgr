@@ -19,28 +19,32 @@ jobs:
     outputs:
       matrix: ${{ steps.targets.outputs.matrix }}
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
       - name: Define image targets
         id: targets
-        run: echo 'matrix=["debian:11","debian:12","debian:13","ubuntu:20.04","ubuntu:22.04","ubuntu:24.04","ubuntu:26.04","el:8","el:9","el:10","sles:12","sles:15","sles:16"]' >> "$GITHUB_OUTPUT"
+        run: echo "matrix=$(images/targets | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
 
   build-and-push:
     needs: targets
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         target: ${{ fromJSON(needs.targets.outputs.matrix) }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
-      
+
       - name: Set up target
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
-          IFS=':' read -r TARGET_DIST TARGET_VERSION <<< "${{ matrix.target }}"
-          echo "TARGET_DIST=$TARGET_DIST" >> "$GITHUB_ENV"
-          echo "TARGET_VERSION=$TARGET_VERSION" >> "$GITHUB_ENV"
+          echo "TARGET=$TARGET" >> "$GITHUB_ENV"
+          echo "TAG=ghcr.io/${{ github.repository }}/${TARGET%%:*}:${TARGET#*:}-${{ github.sha }}" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -52,24 +56,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Docker metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository }}/${{ env.TARGET_DIST }}
-          tags: |
-            type=raw,value=${{ env.TARGET_VERSION }}-${{ github.sha }}
+      - name: Build Docker image
+        run: docker buildx bake -f images/docker-bake.hcl --load
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: images/Dockerfile.template
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          build-args: |
-            PKGR_VERSION=${{ github.sha }}
-            TARGET=${{ matrix.target }}
+      - name: Smoke test Docker image
+        run: images/smoke-test "$TAG"
+
+      - name: Push Docker image
+        run: docker push "$TAG"
 
   promote-master:
     if: github.ref == 'refs/heads/master'

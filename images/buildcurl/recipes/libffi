@@ -13,7 +13,7 @@ curl --fail --silent --show-error --location --retry 3 \
   | tar xzf - --strip-components=1
 env CFLAGS=-fPIC ./configure --enable-static --disable-shared --prefix="$out_prefix"
 make -j "${JOBS:-1}"
-make install
-cp -r "${out_prefix}/lib/libffi-${VERSION}/include" "${out_prefix}/"
+make install DESTDIR="${DESTDIR:-}"
+cp -r "${DESTDIR:-}${out_prefix}/lib/libffi-${VERSION}/include" "${DESTDIR:-}${out_prefix}/"
 
 echo "-> DONE"

@@ -2,12 +2,14 @@
 set -euo pipefail
 
 out_prefix="$1"
+recipes="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 dep_version="${VERSION:-2.0.0-p648}"
 [[ "$dep_version" != "2.0.0" ]] || dep_version="2.0.0-p648"
 [[ "$dep_version" != "1.9.3" ]] || dep_version="1.9.3-p551"
 version="${dep_version/-*/}"
 major_ruby="${version%.*}"
 dep_dirname="ruby-${dep_version}"
+staged="${DESTDIR:-}$out_prefix"
 
 if rustc --version >/dev/null 2>&1; then
   export RUBY_CONFIGURE_OPTS=--enable-yjit
@@ -19,26 +21,22 @@ curl --fail --silent --show-error --location --retry 3 \
   | tar xzf -
 
 echo "-> Building libyaml dependency..."
-PREFIX="$out_prefix" buildcurl libyaml 0.2.5 | tar xz -C "$out_prefix"
+VERSION=0.2.5 "$recipes/libyaml" "$out_prefix"
 
 echo "-> Building libffi dependency..."
-PREFIX="$out_prefix" buildcurl libffi 3.2.1 | tar xz -C "$out_prefix"
+VERSION=3.2.1 "$recipes/libffi" "$out_prefix"
 
 echo "-> Compiling ruby ${dep_version}..."
 cd "$dep_dirname"
-if [[ "$TARGET" == "el:7" || "$TARGET" == "sles:12" ]]; then
-  export cflags="-std=gnu99"
-fi
-
 debugflags=-g ./configure \
   --prefix="$out_prefix" \
   --disable-install-doc \
   --enable-load-relative
 
-CPATH="$out_prefix/include:${CPATH:-}" \
-CPPATH="$out_prefix/include:${CPPATH:-}" \
-LIBRARY_PATH="$out_prefix/lib:${LIBRARY_PATH:-}" \
+CPATH="$staged/include:${CPATH:-}" \
+CPPATH="$staged/include:${CPPATH:-}" \
+LIBRARY_PATH="$staged/lib:${LIBRARY_PATH:-}" \
   make -s -j "${JOBS:-1}"
-make install -s
+make install -s DESTDIR="${DESTDIR:-}"
 
 echo "-> DONE"

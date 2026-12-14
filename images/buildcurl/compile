@@ -29,7 +29,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$recipe" in
-  ruby|rubygem-bundler|rubygem-pkgr|node|python|pkgr|libyaml|libffi|sqlite) ;;
+  ruby|rubygem-bundler|node|python|libyaml|libffi|sqlite) ;;
   *) fail "Unknown recipe: $recipe" ;;
 esac
 
@@ -56,9 +56,12 @@ workspace="$(mktemp -d)"
 trap 'rm -rf "$workspace"' EXIT
 cd "$workspace"
 
-rm -rf "$prefix"
-mkdir -p "$prefix"
+# Recipes install under DESTDIR, so compiling never touches the prefix itself
+# and is safe to run in the container that is packaging the application.
+export DESTDIR="$workspace/stage"
+mkdir -p "$DESTDIR$prefix" build
+cd build
 
-"$ROOT/recipes/$recipe" "$prefix" 2>&1 | tee compile.log >&2
-cp compile.log "$prefix/compile.log"
-tar czf - -C "$prefix" .
+"$ROOT/recipes/$recipe" "$prefix" 2>&1 | tee ../compile.log >&2
+cp ../compile.log "$DESTDIR$prefix/compile.log"
+tar czf - -C "$DESTDIR$prefix" .

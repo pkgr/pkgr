@@ -10,31 +10,41 @@
 
 ## Image publishing
 
+- Each target is defined by `images/<dist>/<version>/Dockerfile`, which installs the distribution build dependencies. `images/targets` lists them and drives every workflow matrix.
+- `images/Dockerfile.template` adds pkgr on top of a target through the `base` build context. Build with `TARGET=<target> docker buildx bake -f images/docker-bake.hcl --load`.
+- Image builds must not depend on a hosted compiler. `images/buildcurl/toolchain` compiles the Ruby that runs pkgr and installs pkgr from the build context.
 - The publish workflow runs automatically for `master`, `feature/*`, and `fix/*`. Use `workflow_dispatch` for other branches.
 - Commit-addressed image tags use `<target-version>-<commit-sha>`, such as `24.04-<sha>`.
 - Publish exact commit tags for every successful matrix run. Promote the complete `master` alias set only after every target succeeds and the run SHA is still the current `master` head.
+- Push an image only after `images/smoke-test` passes on it.
 - Let `pkgr/action` E2Es resolve `master` once to an exact published image commit. Use the manual SHA override while testing unpublished cross-repository changes.
-- Keep image publication globally queued and serial while the image bootstrap depends on the hosted compiler. Concurrent bootstrap requests can return truncated archives.
+- Keep image publication globally queued so promotions never interleave.
 - Before landing publication queue or promotion changes, drain every active Publish run created from the old workflow. Never rerun a pre-promotion `master` run after cutover because it can bypass the queue and overwrite mutable aliases.
-- Keep `FROM barebuild/$TARGET` until the base-image migration is handled separately.
 
-## Local buildcurl recipes
+## Toolchain recipes
 
 - `/opt/pkgr/buildcurl/compile` must emit a prefix-relative gzip archive containing `compile.log`.
-- Reject unknown recipes, invalid inputs, and target mismatches in the local compiler. The local compiler never proxies rejected requests upstream.
-- Default non-nested `buildcurl` calls to `https://buildcurl.com` when `BUILDCURL_URL` is unset so released actions remain compatible.
-- Require an explicit `BUILDCURL_URL` for nested recipes. Never send `X-Pkgr-Nested-Token` to the hosted default.
+- Reject unknown recipes, invalid inputs, and target mismatches in the compiler.
+- Recipes are self-contained. A recipe that needs another one runs its script directly; recipes never make compiler requests of their own.
 - Source `/etc/profile.local` before recipes so target-provided tools such as Rust are available.
-- The SQLite recipe builds only `3.7.9` and must reject every other requested version to preserve cache identity.
-- Nested recipes must call the injected `BUILDCURL_URL` through the image-owned `buildcurl` wrapper.
+- Recipes install under `DESTDIR`, never into the prefix itself, so a runtime can be compiled in the container that is packaging the application.
+- `/opt/pkgr/buildcurl/fetch` is what the buildpacks call in place of `curl`. It takes the same curl arguments, compiles the recipe in the container, and keeps the archive in `/pkgr/toolchains`.
+- The SQLite recipe builds one pinned version and must reject every other one. It is static, and exists only for Python's `sqlite3` module. Update the pin in the `sqlite` and `python` recipes together.
 
 ## Validation
 
-Run these checks for recipe changes:
+Run these checks for image and recipe changes:
 
 ```bash
 bundle exec rspec spec/images/buildcurl_spec.rb
-shellcheck images/buildcurl/compile images/buildcurl/bin/buildcurl images/buildcurl/recipes/*
-bash -n images/buildcurl/compile images/buildcurl/bin/buildcurl images/buildcurl/recipes/*
+shellcheck images/targets images/smoke-test images/buildcurl/compile images/buildcurl/fetch images/buildcurl/toolchain images/buildcurl/recipes/*
+bash -n images/buildcurl/compile images/buildcurl/fetch images/buildcurl/toolchain images/buildcurl/recipes/*
 git diff --check
+```
+
+Then build and exercise at least one affected target:
+
+```bash
+TARGET=sles:15 TAG=pkgr-local/sles:15 docker buildx bake -f images/docker-bake.hcl --load
+images/smoke-test pkgr-local/sles:15
 ```

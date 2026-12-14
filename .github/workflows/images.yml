@@ -1,0 +1,57 @@
+name: Images
+
+# Builds every packaging image without publishing it, then compiles each
+# toolchain recipe inside it. The weekly run catches upstream base image and
+# package changes before they reach a release.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+    paths:
+      - images/**
+      - lib/**
+      - data/**
+      - pkgr.gemspec
+      - .dockerignore
+      - .github/workflows/images.yml
+  schedule:
+    - cron: '23 4 * * 1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Define image targets
+        id: targets
+        run: echo "matrix=$(images/targets | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      TAG: pkgr-ci/${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        run: docker buildx bake -f images/docker-bake.hcl --load
+
+      - name: Smoke test Docker image
+        run: images/smoke-test "$TAG"

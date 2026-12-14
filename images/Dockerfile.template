@@ -1,26 +1,21 @@
+# The "base" build context is images/<dist>/<version>/Dockerfile for the
+# target, wired up by images/docker-bake.hcl.
+FROM base
 ARG TARGET
-FROM barebuild/$TARGET
-ARG TARGET
-ARG PKGR_VERSION
+RUN test "$(cat /etc/version)" = "$TARGET"
 
-# Bullseye LTS ended on 2026-08-31. Keep its final packages in Debian's
-# snapshot archive, allowing frozen metadata while retaining signature checks.
-RUN if [ "$TARGET" = "debian:11" ]; then \
-      printf '%s\n' \
-        'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20260901T000000Z bullseye main' \
-        'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20260901T000000Z bullseye-security main' \
-        'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20260901T000000Z bullseye-updates main' \
-        > /etc/apt/sources.list; \
-    fi
-
-VOLUME ["/pkgr/cache", "/pkgr/output", "/pkgr/app"]
+VOLUME ["/pkgr/cache", "/pkgr/toolchains", "/pkgr/output", "/pkgr/app"]
 WORKDIR /pkgr/output
 
-COPY images/buildcurl /opt/pkgr/buildcurl
-RUN chmod +x /opt/pkgr/buildcurl/compile /opt/pkgr/buildcurl/bin/buildcurl /opt/pkgr/buildcurl/recipes/*
-ENV PATH="/opt/pkgr/buildcurl/bin:${PATH}"
+# Only what the Ruby build needs comes first, so that other recipe changes
+# do not recompile it.
+COPY --chmod=0755 images/buildcurl/toolchain /opt/pkgr/buildcurl/toolchain
+COPY --chmod=0755 images/buildcurl/recipes/ruby images/buildcurl/recipes/libyaml images/buildcurl/recipes/libffi /opt/pkgr/buildcurl/recipes/
+RUN /opt/pkgr/buildcurl/toolchain ruby
 
-RUN curl -GLs https://buildcurl.com -d recipe=pkgr -d version="$PKGR_VERSION" -d target="$TARGET" -o - | tar xzf - -C /usr/local
+COPY --chmod=0755 images/buildcurl /opt/pkgr/buildcurl
+
+RUN --mount=type=bind,target=/pkgr/src /opt/pkgr/buildcurl/toolchain pkgr /pkgr/src
 # Trust all directories in the build context
 RUN git config --global --add safe.directory '*'
 ENTRYPOINT ["/usr/local/bin/pkgr", "package", "/pkgr/app", "--clean", "--auto", "--compile-cache-dir", "/pkgr/cache"]
