@@ -23,9 +23,6 @@ ubuntu-16.04:
 ubuntu-18.04:
   - libssl1.0.0
   - libxml2-dev
-ubuntu-20.04:
-  - libssl1.1
-  - libxml2-dev
 ubuntu-22.04:
   - libssl3
   - libxml2-dev
