@@ -3,10 +3,13 @@
 ## Buildpack references
 
 - Buildpack release references in `data/buildpacks/*` may be mutable branches.
-- Keep the Python buildpack on `v221-1`. Push compatible fixes to that branch instead of creating a new reference for every fix.
+- The `Buildpacks` workflow runs `script/bump-buildpack` weekly and opens one pull request per buildpack with a newer release. Change references with that script, never by hand in a single file.
+- Ruby and Python come from the pkgr forks, one `v<upstream>-<n>` branch per upstream release, produced by each fork's `Sync Upstream` workflow. Push compatible fixes to the pinned branch instead of creating a new reference for every fix.
+- A fork branch is only eligible when it calls `/opt/pkgr/buildcurl/fetch`; the script refuses the others.
 - Update every target file together when changing a buildpack reference.
 - Confirm reference changes with `rg 'heroku-buildpack-python' data/buildpacks`.
-- Before changing the Node buildpack pin, confirm its inventory contains modern Node `24.13.0` and legacy Node `16.18.1`.
+- The Node buildpack pin only moves to a release whose inventory contains modern Node `24.13.0` and legacy Node `16.18.1`; the script checks it.
+- Run `bundle exec rspec spec/script` after changing the script.
 
 ## Image publishing
 

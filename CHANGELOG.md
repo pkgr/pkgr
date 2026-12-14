@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Add a weekly `Buildpacks` workflow that opens a pull request when a pinned buildpack has a newer release.
 - Update the gem's dependencies: fpm 1.18, facter 4.10, mixlib-log 3, mixlib-shellout 3. Drop the unused `rake`, `public_suffix` and `dotenv` pins and declare `base64`, `logger` and `ostruct`, which recent Rubies no longer ship by default.
 - Breaking: the gem now requires Ruby 3.1 or later.
 - Build the `sles:15` image on SLES 15 SP7 (glibc 2.38, OpenSSL 3.5) instead of SP4. Packages built for `sles:15` now need SLES 15 SP6 or later.
