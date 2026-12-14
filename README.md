@@ -32,7 +32,6 @@ They may just work.
 * Ubuntu 26.04
 * Ubuntu 24.04 ("noble")
 * Ubuntu 22.04 ("jammy")
-* Ubuntu 20.04 ("focal")
 * Ubuntu 18.04 ("bionic")
 * Ubuntu 16.04 ("xenial")
 * Ubuntu 14.04 ("trusty")
@@ -46,7 +45,6 @@ They may just work.
 * Debian 7 ("wheezy")
 * RHEL/CentOS 10
 * RHEL/CentOS 9
-* RHEL/CentOS 8
 * RHEL/CentOS 7
 * RHEL/CentOS 6
 * Suse Linux Enterprise Server 16
@@ -76,9 +74,8 @@ To package your app, execute `pkgr` against your app's repository:
     pkgr package path/to/app/repo
 
     # if using a docker image, you can run it from any host OS:
-    docker run --rm -it -v $(pwd):/app -v /tmp/cache:/cache pkgr/ubuntu:20.04
-    docker run --rm -it -v $(pwd):/app -v /tmp/cache:/cache pkgr/el:8
-    docker run --rm -it -v $(pwd):/app -v /tmp/cache:/cache pkgr/debian:10
+    docker run --rm -it -v $(pwd):/pkgr/app -v $(pwd):/pkgr/output -v /tmp/cache:/pkgr/cache ghcr.io/pkgr/pkgr/ubuntu:24.04-master
+    docker run --rm -it -v $(pwd):/pkgr/app -v $(pwd):/pkgr/output -v /tmp/cache:/pkgr/cache ghcr.io/pkgr/pkgr/el:9-master
 
 The resulting `.deb` or `.rpm` package will be in your current working directory. 
 
