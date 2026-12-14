@@ -21,7 +21,8 @@
 - Publish exact commit tags for every successful matrix run. Promote the complete `master` alias set only after every target succeeds and the run SHA is still the current `master` head.
 - Push an image only after `images/smoke-test` passes on it.
 - Let `pkgr/action` E2Es resolve `master` once to an exact published image commit. Use the manual SHA override while testing unpublished cross-repository changes.
-- Keep image publication globally queued so promotions never interleave.
+- A newer push to a branch cancels the image builds of an older one: only the latest commit of a burst is published, and a superseded commit has no commit-addressed images. Pin `pkgr_version` to a commit whose Publish run completed.
+- Keep promotion globally queued and never cancellable, so promotions neither interleave nor stop halfway.
 - Before landing publication queue or promotion changes, drain every active Publish run created from the old workflow. Never rerun a pre-promotion `master` run after cutover because it can bypass the queue and overwrite mutable aliases.
 
 ## Toolchain recipes

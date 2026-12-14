@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Publish images only for the latest commit when several are pushed in a row.
 - Add a weekly `Buildpacks` workflow that opens a pull request when a pinned buildpack has a newer release.
 - Update the gem's dependencies: fpm 1.18, facter 4.10, mixlib-log 3, mixlib-shellout 3. Drop the unused `rake`, `public_suffix` and `dotenv` pins and declare `base64`, `logger` and `ostruct`, which recent Rubies no longer ship by default.
 - Breaking: the gem now requires Ruby 3.1 or later.
