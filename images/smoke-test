@@ -16,7 +16,7 @@ run() {
 target="$(run --entrypoint cat "$image" /etc/version)"
 case "$target" in
   el:8) ruby_version=2.7.7 bundler_version=2.4.22 ;;
-  *) ruby_version=3.3.10 bundler_version=2.7.2 ;;
+  *) ruby_version=3.3.11 bundler_version=2.7.2 ;;
 esac
 node_version=24.13.0
 python_version=3.10.8
