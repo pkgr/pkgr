@@ -8,11 +8,6 @@ on:
       - feature/*
       - fix/*
 
-concurrency:
-  group: publish-images
-  cancel-in-progress: false
-  queue: max
-
 jobs:
   targets:
     runs-on: ubuntu-latest
@@ -30,6 +25,11 @@ jobs:
     needs: targets
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # A newer push to the same branch replaces the build of an older one, so
+    # only the latest commit of a burst gets images.
+    concurrency:
+      group: publish-build-${{ github.ref }}-${{ matrix.target }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
@@ -69,6 +69,10 @@ jobs:
     if: github.ref == 'refs/heads/master'
     needs: [targets, build-and-push]
     runs-on: ubuntu-latest
+    # Promotions never interleave and are never interrupted halfway.
+    concurrency:
+      group: publish-promote
+      cancel-in-progress: false
     steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
