@@ -1,0 +1,55 @@
+name: Buildpacks
+
+# Opens a pull request when a buildpack pinned in data/buildpacks/* has a
+# newer release: a new upstream tag for Node, a new v<upstream>-<n> branch on
+# the pkgr forks for Ruby and Python.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '47 5 * * 2'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        buildpack: [ruby, python, nodejs]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+
+      - name: Look for a newer release
+        id: bump
+        run: script/bump-buildpack '${{ matrix.buildpack }}' | tee -a "$GITHUB_OUTPUT"
+
+      - name: Open a pull request
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILDPACK: ${{ matrix.buildpack }}
+          CURRENT: ${{ steps.bump.outputs.current }}
+          LATEST: ${{ steps.bump.outputs.latest }}
+        run: |
+          branch="buildpacks/${BUILDPACK}-${LATEST}"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "$branch already exists."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -am "Update the ${BUILDPACK} buildpack from ${CURRENT} to ${LATEST}"
+          git push origin "$branch"
+          gh pr create --base master --head "$branch" \
+            --title "Update the ${BUILDPACK} buildpack from ${CURRENT} to ${LATEST}" \
+            --body "Opened by the Buildpacks workflow: \`data/buildpacks/*\` now points at \`${LATEST}\` for every target.
+
+          Pull requests opened by GitHub Actions do not start other workflows, so no check has run on this change. pkgr's own CI does not package an application either: package a ${BUILDPACK} application on at least one target with this branch before merging."

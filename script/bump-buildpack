@@ -1,0 +1,46 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# bump-buildpack <ruby|python|nodejs> [--dry-run]
+#
+# Points data/buildpacks/* at the newest release of one buildpack. Prints
+# "current=<ref>" and "latest=<ref>", and "changed=true" when files were (or
+# with --dry-run, would be) rewritten.
+require "open3"
+require "open-uri"
+require_relative "buildpack_refs"
+
+name, *options = ARGV
+abort "Usage: bump-buildpack <#{BuildpackRefs::BUILDPACKS.map(&:name).join('|')}> [--dry-run]" unless name
+dry_run = options.include?("--dry-run")
+directory = File.expand_path("../data/buildpacks", __dir__)
+buildpack = BuildpackRefs.find(name)
+
+output, status = Open3.capture2("git", "ls-remote", "--refs", "--#{buildpack.ref_kind}", buildpack.remote)
+abort "Could not list #{buildpack.remote}" unless status.success?
+refs = output.lines.map { |line| line.split("\t").last.strip.sub(%r{\Arefs/(heads|tags)/}, "") }
+
+current = BuildpackRefs.current_refs(buildpack, directory)
+latest = BuildpackRefs.latest(buildpack, refs)
+abort "No release found for #{buildpack.repository}" unless latest
+puts "current=#{current.join(',')}"
+puts "latest=#{latest}"
+
+unless current.any? { |ref| BuildpackRefs.newer?(buildpack, latest, ref) }
+  puts "changed=false"
+  exit
+end
+
+raw = ->(path) { URI.open("https://raw.githubusercontent.com/#{buildpack.repository}/#{latest}/#{path}", &:read) }
+
+if buildpack.compiler_file && !BuildpackRefs.uses_image_compiler?(raw.(buildpack.compiler_file))
+  abort "#{latest} does not call #{BuildpackRefs::IMAGE_COMPILER}; not updating."
+end
+
+if buildpack.required_node_versions
+  missing = BuildpackRefs.missing_node_versions(buildpack, raw.("inventory/node.toml"))
+  abort "#{latest} no longer lists Node #{missing.join(', ')}; not updating." unless missing.empty?
+end
+
+BuildpackRefs.update(buildpack, directory, latest) unless dry_run
+puts "changed=true"
