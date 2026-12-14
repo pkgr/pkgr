@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Stands in for `curl` in the buildpacks' runtime downloads: compiles the
+# requested recipe in this container, or reuses the archive of an earlier
+# build. It accepts the curl arguments the buildpacks already use:
+#
+#   fetch [curl options] URL[?recipe=..&version=..] [-d key=value]... [-o FILE]
+#
+# Archives are kept in PKGR_TOOLCHAIN_CACHE (default /pkgr/toolchains).
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly root
+cache="${PKGR_TOOLCHAIN_CACHE:-/pkgr/toolchains}"
+
+recipe=""
+version=""
+target=""
+prefix="/usr/local"
+output=""
+
+set_param() {
+  local key="${1%%=*}" value="${1#*=}"
+  case "$key" in
+    recipe) recipe="$value" ;;
+    version) version="$value" ;;
+    target) target="$value" ;;
+    prefix) prefix="$value" ;;
+    *) echo "Unknown parameter: $key" >&2; exit 2 ;;
+  esac
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -d|--data|--data-urlencode) set_param "$2"; shift ;;
+    -o|--output) output="$2"; shift ;;
+    --retry|--retry-delay|--retry-max-time|--connect-timeout|--max-time|-m) shift ;;
+    -*) ;;
+    *\?*)
+      IFS='&' read -r -a query <<< "${1#*\?}"
+      for pair in "${query[@]}"; do set_param "$pair"; done
+      ;;
+    *) ;;
+  esac
+  shift
+done
+
+[[ -n "$target" ]] || target="$(cat /etc/version)"
+[[ -n "$recipe" && -n "$version" ]] || { echo "fetch: recipe and version are required" >&2; exit 2; }
+
+# The archive depends on the recipes as much as on the request.
+recipes_digest="$(cat "$root/compile" "$root"/recipes/* | sha256sum | cut -c1-16)"
+request_digest="$(printf '%s\n' "$target" "$recipe" "$version" "$prefix" "$recipes_digest" | sha256sum | cut -c1-32)"
+archive="$cache/$recipe-$version-$request_digest.tgz"
+
+if [[ -s "$archive" ]] && gzip -t "$archive" 2>/dev/null; then
+  echo "-----> Using cached $recipe $version" >&2
+  # Lets the cache owner tell which archives are still in use.
+  touch "$archive" 2>/dev/null || true
+else
+  mkdir -p "$cache"
+  partial="$(mktemp "$cache/.partial.XXXXXX")"
+  trap 'rm -f "$partial"' EXIT
+  echo "-----> Compiling $recipe $version for $target" >&2
+  # Buildpacks call this with their own HOME, PATH and Ruby or Python
+  # settings. The compiler gets the environment of a fresh container instead.
+  home="$(eval echo "~$(id -un)")"
+  env -i HOME="$home" LANG="${LANG:-C}" JOBS="${JOBS:-}" \
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    "$root/compile" "$recipe" --version="$version" --target="$target" --prefix="$prefix" > "$partial"
+  mv "$partial" "$archive"
+fi
+
+if [[ -n "$output" && "$output" != "-" ]]; then
+  cp "$archive" "$output"
+else
+  cat "$archive"
+fi

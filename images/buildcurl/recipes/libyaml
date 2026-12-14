@@ -13,6 +13,6 @@ curl --fail --silent --show-error --location --retry 3 \
   | tar xzf - --strip-components=1
 env CFLAGS=-fPIC ./configure --enable-static --disable-shared --prefix="$out_prefix"
 make -j "${JOBS:-1}"
-make install
+make install DESTDIR="${DESTDIR:-}"
 
 echo "-> DONE"

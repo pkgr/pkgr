@@ -2,24 +2,15 @@
 set -euo pipefail
 
 out_prefix="$1"
-ruby_prefix=/app/vendor/ruby
-
-case "$TARGET" in
-  ubuntu:16.04|ubuntu:18.04|debian:7|debian:8|debian:9|debian:10|sles:12|el:7|el:8)
-    ruby_version=2.7.7
-    ;;
-  *)
-    ruby_version=3.3.10
-    ;;
-esac
+gem="bundler-${VERSION}.gem"
 
 export LANG=en_US.UTF-8
-export GEM_HOME="$out_prefix"
-
-mkdir -p "$ruby_prefix"
-PREFIX="$ruby_prefix" buildcurl ruby "$ruby_version" | tar xz -C "$ruby_prefix"
+export GEM_HOME="${DESTDIR:-}$out_prefix"
 
 echo "-----> Building rubygem-bundler ${VERSION}..."
-"$ruby_prefix/bin/gem" install bundler --version "$VERSION" --no-document --env-shebang
-rm -f "$GEM_HOME/cache/bundler-${VERSION}.gem"
+curl --fail --silent --show-error --location --retry 3 "https://rubygems.org/downloads/${gem}" -o "$gem"
+# Bundler is pure Ruby, so the image's own Ruby can unpack any version of it.
+# --force skips the required Ruby check: the app's Ruby runs it, not this one.
+/usr/local/bin/gem install --local --force "$gem" --no-document --env-shebang
+rm -f "$gem" "$GEM_HOME/cache/${gem}"
 echo "-----> Done."

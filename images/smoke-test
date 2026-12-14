@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Checks a packaging image the way a packaging run uses it: pkgr starts, and
+# every toolchain recipe that buildpacks request compiles and runs.
+#   images/smoke-test <image> [recipe...]
+set -euo pipefail
+
+image="${1:?image is required}"
+shift
+recipes=("$@")
+[[ ${#recipes[@]} -gt 0 ]] || recipes=(ruby rubygem-bundler node python)
+
+run() {
+  docker run --rm --platform linux/amd64 "$@"
+}
+
+target="$(run --entrypoint cat "$image" /etc/version)"
+case "$target" in
+  el:8) ruby_version=2.7.7 bundler_version=2.4.22 ;;
+  *) ruby_version=3.3.10 bundler_version=2.7.2 ;;
+esac
+node_version=24.13.0
+python_version=3.10.8
+
+workspace="$(mktemp -d)"
+trap 'rm -rf "$workspace"' EXIT
+
+compile() {
+  local recipe="$1" version="$2" prefix="$3"
+  echo "==> $target: compiling $recipe $version into $prefix"
+  # The same curl-style request the buildpacks make, from the stripped
+  # environment pkgr runs them in.
+  run --env HOME=/tmp/buildpack-home --entrypoint /opt/pkgr/buildcurl/fetch "$image" \
+    --get --fail --location http://localhost/ \
+    -d "recipe=$recipe" -d "version=$version" -d "target=$target" -d "prefix=$prefix" \
+    > "$workspace/$recipe.tgz" 2> "$workspace/$recipe.log" || {
+      tail -n 50 "$workspace/$recipe.log" >&2
+      exit 1
+    }
+  tar -tzf "$workspace/$recipe.tgz" ./compile.log > /dev/null
+}
+
+# Extracts the named recipe archives into their prefixes, then runs a command.
+check() {
+  local command="$1" setup="" recipe prefix
+  shift
+  while [[ $# -gt 0 ]]; do
+    recipe="$1" prefix="$2"
+    shift 2
+    setup+="mkdir -p '$prefix' && tar xzf '/archives/$recipe.tgz' -C '$prefix' && "
+  done
+  run -v "$workspace:/archives:ro" --entrypoint /bin/bash "$image" -lc "$setup$command"
+}
+
+echo "==> $target: pkgr starts"
+run --entrypoint /usr/local/bin/pkgr "$image" help > /dev/null
+
+if run --entrypoint /opt/pkgr/buildcurl/compile "$image" \
+    nope --version=1 "--target=$target" > /dev/null 2>&1; then
+  echo "The compiler accepted an unknown recipe" >&2
+  exit 1
+fi
+
+echo "==> $target: fetching into the image's own prefix leaves it intact, then hits the cache"
+run --entrypoint /bin/bash "$image" -ec "
+  request=(/opt/pkgr/buildcurl/fetch 'http://localhost/?recipe=node&version=$node_version' -o /tmp/node.tgz)
+  \"\${request[@]}\" 2> /tmp/first.log
+  \"\${request[@]}\" 2> /tmp/second.log
+  grep -q 'Using cached node' /tmp/second.log
+  tar -tzf /tmp/node.tgz ./bin/node > /dev/null
+  /usr/local/bin/pkgr help > /dev/null
+"
+
+for recipe in "${recipes[@]}"; do
+  case "$recipe" in
+    ruby)
+      compile ruby "$ruby_version" /app/vendor/ruby
+      check "/app/vendor/ruby/bin/ruby -ropenssl -rpsych -rfiddle -rzlib -e 'puts RUBY_DESCRIPTION' | grep -F 'ruby $ruby_version'" \
+        ruby /app/vendor/ruby
+      ;;
+    rubygem-bundler)
+      [[ -f "$workspace/ruby.tgz" ]] || compile ruby "$ruby_version" /app/vendor/ruby
+      compile rubygem-bundler "$bundler_version" /app/vendor/bundle
+      check "env PATH=/app/vendor/ruby/bin:\$PATH GEM_HOME=/app/vendor/bundle /app/vendor/bundle/bin/bundle --version | grep -F '$bundler_version'" \
+        ruby /app/vendor/ruby rubygem-bundler /app/vendor/bundle
+      ;;
+    node)
+      compile node "$node_version" /app/vendor/node
+      check "/app/vendor/node/bin/node --version | grep -F 'v$node_version'" node /app/vendor/node
+      ;;
+    python)
+      compile python "$python_version" /app/.heroku/python
+      check "/app/.heroku/python/bin/python -c 'import sqlite3, ssl, zlib, sys; sqlite3.connect(\":memory:\").execute(\"select 1\"); print(sys.version)' | grep -F '$python_version'" \
+        python /app/.heroku/python
+      ;;
+    *)
+      echo "Unknown recipe: $recipe" >&2
+      exit 2
+      ;;
+  esac
+done
+
+echo "==> $target: all checks passed"

@@ -2,19 +2,22 @@
 set -euo pipefail
 
 out_prefix="$1"
-[[ "$VERSION" == "3.7.9" ]] || {
+[[ "$VERSION" == "3.55.0" ]] || {
   echo "Unsupported SQLite version: $VERSION" >&2
   exit 2
 }
 
 echo "-> Building SQLite ${VERSION}..."
 
-curl_flags=(--fail --silent --show-error --location --retry 3)
-[[ "$TARGET" != "sles:12" ]] || curl_flags+=(-k)
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+cd "$tmpdir"
 
-curl "${curl_flags[@]}" "https://www.sqlite.org/sqlite-autoconf-3070900.tar.gz" \
+curl --fail --silent --show-error --location --retry 3 \
+  "https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz" \
   | tar xz --strip-components=1
-./configure --prefix="$out_prefix"
+# Static, so the Python module that embeds it needs nothing at its prefix.
+env CFLAGS="-fPIC -O2" ./configure --enable-static --disable-shared --prefix="$out_prefix"
 make -j "${JOBS:-1}"
-make install
+make install DESTDIR="${DESTDIR:-}"
 echo "-----> Done."

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Installs the toolchain that runs pkgr itself into /usr/local while the image
+# is built: `toolchain ruby`, then `toolchain pkgr <source directory>`.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly root
+readonly prefix=/usr/local
+TARGET="$(cat /etc/version)"
+export TARGET
+
+case "$TARGET" in
+  ubuntu:20.04|el:8) ruby_version=2.7.7 ;;
+  *) ruby_version=3.4.9 ;;
+esac
+
+if [[ -f /etc/profile.local ]]; then
+  # shellcheck source=/dev/null
+  source /etc/profile.local
+fi
+
+workspace="$(mktemp -d)"
+trap 'rm -rf "$workspace"' EXIT
+cd "$workspace"
+
+case "${1:-}" in
+  ruby)
+    VERSION="$ruby_version" JOBS="$(getconf _NPROCESSORS_ONLN)" "$root/recipes/ruby" "$prefix"
+    "$prefix/bin/ruby" -ropenssl -rpsych -rfiddle -rzlib -e 'puts RUBY_DESCRIPTION'
+    ;;
+  pkgr)
+    source_dir="${2:?source directory is required}"
+    cp -R "$source_dir/." .
+    "$prefix/bin/gem" build pkgr.gemspec --output pkgr.gem
+    # pkgr pins an older rake than the one bundled with Ruby, so gem binaries
+    # go to their own directory and then take precedence in the prefix.
+    gem_home="$("$prefix/bin/gem" env GEM_HOME)"
+    "$prefix/bin/gem" install ./pkgr.gem --no-document --env-shebang --bindir "$gem_home/bin"
+    ln -sf "$gem_home"/bin/* "$prefix/bin/"
+    rm -f "$gem_home"/cache/*.gem
+    "$prefix/bin/pkgr" help >/dev/null
+    ;;
+  *)
+    echo "Usage: toolchain ruby | toolchain pkgr <source directory>" >&2
+    exit 2
+    ;;
+esac
