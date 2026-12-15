@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Security: `/etc/<app>` now belongs to root, with the app group reading it. The app user owned it, and could make root write to any file through a symbolic link the next time root ran `config:set`, `config:unset`, `configure -f` or upgraded the package. `config:set` and `config:unset` now require root.
+- Security: `/etc/<app>` now belongs to root, with the app group reading it. The app user owned it, and could make root write to any file through a symbolic link the next time root ran `config:set`, `config:unset`, `configure -f` or upgraded the package. `config:set` and `config:unset` now require root, so a `packaging/scripts/configure` script, which runs as the app user, can no longer call them.
 - Publish images only for the latest commit when several are pushed in a row.
 - Add a weekly `Buildpacks` workflow that opens a pull request when a pinned buildpack has a newer release.
 - Update the gem's dependencies: fpm 1.18, facter 4.10, mixlib-log 3, mixlib-shellout 3. Drop the unused `rake`, `public_suffix` and `dotenv` pins and declare `base64`, `logger` and `ostruct`, which recent Rubies no longer ship by default.
