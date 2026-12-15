@@ -18,14 +18,29 @@ rm -rf ${HOME_LOGS}
 ln -nfs ${LOGS} ${HOME_LOGS}
 chown -R ${APP_USER}:${APP_GROUP} ${LOGS}
 
+# Root writes to /etc/APP_NAME (config:set, the installer answers), so the app
+# user only gets to read it, through its group. If the app user owned it, a
+# symlink planted there would let it make root write anywhere.
+CONFIG_DIR="/etc/${APP_NAME}"
+for dir in "${CONFIG_DIR}" "${CONFIG_DIR}/conf.d"; do
+  if [ -L "${dir}" ]; then
+    echo "${dir} is a symbolic link: refusing to configure ${APP_NAME} through it." >&2
+    exit 1
+  fi
+done
+chown -R -h root:${APP_GROUP} "${CONFIG_DIR}"
+chmod 0750 "${CONFIG_DIR}" "${CONFIG_DIR}/conf.d"
+# Earlier versions let the app user create these two files that root writes to.
+for file in "${CONFIG_DIR}/conf.d/other" "${CONFIG_DIR}/installer.dat"; do
+  if [ -L "${file}" ]; then rm -f "${file}"; fi
+done
+
 # Add default conf.d file
-[ -f /etc/${APP_NAME}/conf.d/other ] || touch /etc/${APP_NAME}/conf.d/other
+[ -f "${CONFIG_DIR}/conf.d/other" ] || touch "${CONFIG_DIR}/conf.d/other"
+chown root:${APP_GROUP} "${CONFIG_DIR}/conf.d/other"
+find "${CONFIG_DIR}" -type f -exec chmod 0640 {} +
 
-chown -R ${APP_USER}:${APP_GROUP} /etc/${APP_NAME}
 chown ${APP_USER}:${APP_GROUP} /var/db/${APP_NAME}
-
-chmod 0750 /etc/${APP_NAME} /etc/${APP_NAME}/conf.d
-find /etc/${APP_NAME} -type f -exec chmod 0640 {} +
 
 <% if crons.any? %>
 mkdir -p "<%= crons_dir %>"
