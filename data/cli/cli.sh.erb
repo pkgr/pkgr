@@ -61,11 +61,13 @@ SCALING_DIR=$(_p "/usr/share/${APP_NAME}/scaling")
 
 APP_UID="$(id -u "${APP_USER}" 2>/dev/null || true)"
 
-# APP_HOME and /etc/APP_NAME/conf.d are writable by APP_USER. Anything sourced
-# or executed from there must only ever run as APP_USER, otherwise the app
-# user could get root the next time root runs this script (e.g. a service
-# start). The app environment is therefore only loaded as APP_USER, and root
-# re-executes this script as APP_USER whenever it needs that environment.
+# APP_HOME is writable by APP_USER, and so was /etc/APP_NAME/conf.d on systems
+# installed by earlier versions. Anything sourced or executed from there must
+# only ever run as APP_USER, otherwise the app user could get root the next
+# time root runs this script (e.g. a service start). The app environment is
+# therefore only loaded as APP_USER, and root re-executes this script as
+# APP_USER whenever it needs that environment.
+# /etc/APP_NAME belongs to root: only root changes the configuration.
 is_app_user() {
   [ "$(id -u)" = "${APP_UID}" ]
 }
@@ -568,11 +570,13 @@ while : ; do
 
     config:unset)
       [ $# -lt 2 ] && usage
+      ensure_root
       config_unset "$2"
       break;;
 
     config:set)
       [ $# -lt 2 ] && usage
+      ensure_root
       config_set "$2"
       break;;
 
