@@ -19,8 +19,7 @@
 - The publish workflow runs automatically for `master`, `feature/*`, and `fix/*`. Use `workflow_dispatch` for other branches.
 - Commit-addressed image tags use `<target-version>-<commit-sha>`, such as `24.04-<sha>`.
 - Publish exact commit tags for every successful matrix run. Promote the complete `master` alias set only after every target succeeds and the run SHA is still the current `master` head.
-- Push an image only after `images/smoke-test` passes on it.
-- Log in to the registry after the build and the smoke test, never before, and give `packages: write` only to the jobs that push.
+- Log in to the registry and push an image only after `images/smoke-test` passes on it, and give `packages: write` only to the jobs that push.
 - Let `pkgr/action` E2Es resolve `master` once to an exact published image commit. Use the manual SHA override while testing unpublished cross-repository changes.
 - A newer push to a branch cancels the image builds of an older one: only the latest commit of a burst is published, and a superseded commit has no commit-addressed images. Pin `pkgr_version` to a commit whose Publish run completed.
 - Keep promotion globally queued and never cancellable, so promotions neither interleave nor stop halfway.
