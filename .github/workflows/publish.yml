@@ -8,6 +8,9 @@ on:
       - feature/*
       - fix/*
 
+permissions:
+  contents: read
+
 jobs:
   targets:
     runs-on: ubuntu-latest
@@ -25,6 +28,9 @@ jobs:
     needs: targets
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
     # A newer push to the same branch replaces the build of an older one, so
     # only the latest commit of a burst gets images.
     concurrency:
@@ -49,18 +55,20 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Build Docker image
+        run: docker buildx bake -f images/docker-bake.hcl --load
+
+      - name: Smoke test Docker image
+        run: images/smoke-test "$TAG"
+
+      # Only now: nothing that the build downloads or runs sees the registry
+      # credentials.
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build Docker image
-        run: docker buildx bake -f images/docker-bake.hcl --load
-
-      - name: Smoke test Docker image
-        run: images/smoke-test "$TAG"
 
       - name: Push Docker image
         run: docker push "$TAG"
@@ -69,6 +77,8 @@ jobs:
     if: github.ref == 'refs/heads/master'
     needs: [targets, build-and-push]
     runs-on: ubuntu-latest
+    permissions:
+      packages: write
     # Promotions never interleave and are never interrupted halfway.
     concurrency:
       group: publish-promote
