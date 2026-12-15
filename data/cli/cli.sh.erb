@@ -467,7 +467,10 @@ reconfigure() {
 
 config_unset() {
   local key="${1}"
-  sed -i -r "s/^\s*export\s+${key}.*$//g" $(_p "/etc/${APP_NAME}/conf.d")/*
+  # Edit only regular files: sed cannot edit a directory, and would replace a
+  # symbolic link with a file.
+  find "$(_p "/etc/${APP_NAME}/conf.d")" -mindepth 1 -maxdepth 1 -type f \
+    -exec sed -i -r "s/^\s*export\s+${key}.*$//g" {} +
 }
 
 config_set() {

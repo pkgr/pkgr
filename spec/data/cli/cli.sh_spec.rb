@@ -215,6 +215,17 @@ describe "bash cli" do
         expect(process.stdout).to eq("")
         expect(process.stderr).to eq("")
       end
+
+      it "skips the subdirectories of conf.d" do
+        FileUtils.mkdir_p("#{directory}/etc/my-app/conf.d/sub")
+        process.call("config:set SERVER_HOSTNAME=example.com")
+        expect(process).to be_ok
+        process.call("config:unset SERVER_HOSTNAME")
+        expect(process).to be_ok
+        expect(process.stderr).to eq("")
+        process.call("config:get SERVER_HOSTNAME")
+        expect(process.stdout).to eq("")
+      end
     end
 
     describe "run" do
