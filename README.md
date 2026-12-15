@@ -162,7 +162,7 @@ Finally, it's a great way to share your open source software with your users and
 
 * Gives you a nice executable, which closely replicates the Heroku toolbelt utility. For instance, assuming you're packaging an app called `my-app`, you can do the following:
 
-        my-app config:set VAR=value
+        sudo my-app config:set VAR=value
         my-app config:get VAR
         my-app run [procfile process] # e.g. my-app run rake db:migrate; my-app run console; etc.
         my-app run [arbitrary process] # e.g. my-app run ruby -v; my-app run bundle install; etc.

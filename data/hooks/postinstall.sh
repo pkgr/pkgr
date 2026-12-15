@@ -19,21 +19,23 @@ ln -nfs ${LOGS} ${HOME_LOGS}
 chown -R ${APP_USER}:${APP_GROUP} ${LOGS}
 
 # Root writes to /etc/APP_NAME (config:set, the installer answers), so the app
-# user only gets to read it, through its group. If the app user owned it, a
-# symlink planted there would let it make root write anywhere.
+# user only reads it, through its group. Earlier versions gave it to the app
+# user: lock each level before looking inside it, so that nothing can be
+# swapped for a link behind the checks.
 CONFIG_DIR="/etc/${APP_NAME}"
 for dir in "${CONFIG_DIR}" "${CONFIG_DIR}/conf.d"; do
-  if [ -L "${dir}" ]; then
-    echo "${dir} is a symbolic link: refusing to configure ${APP_NAME} through it." >&2
+  if [ -L "${dir}" ] || [ ! -d "${dir}" ]; then
+    echo "${dir} is not a directory: refusing to configure ${APP_NAME} through it." >&2
     exit 1
   fi
+  chown root:${APP_GROUP} "${dir}"
+  chmod 0750 "${dir}"
 done
 chown -R -h root:${APP_GROUP} "${CONFIG_DIR}"
-chmod 0750 "${CONFIG_DIR}" "${CONFIG_DIR}/conf.d"
-# Earlier versions let the app user create these two files that root writes to.
-for file in "${CONFIG_DIR}/conf.d/other" "${CONFIG_DIR}/installer.dat"; do
-  if [ -L "${file}" ]; then rm -f "${file}"; fi
-done
+find "${CONFIG_DIR}" -type d -exec chmod 0750 {} +
+# Links, pipes or devices left there by the app user would make root read or
+# write elsewhere.
+find "${CONFIG_DIR}" ! -type f ! -type d -delete
 
 # Add default conf.d file
 [ -f "${CONFIG_DIR}/conf.d/other" ] || touch "${CONFIG_DIR}/conf.d/other"
